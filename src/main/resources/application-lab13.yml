@@ -1,0 +1,23 @@
+spring:
+  cache:
+    type: redis
+    cache-names: authors
+    redis:
+      time-to-live: 10m
+  data:
+    redis:
+      host: localhost
+      port: 6379
+  task:
+    scheduling:
+      thread-name-prefix: sched-
+
+logging:
+  level:
+    org.hibernate.SQL: DEBUG
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,caches,env,configprops,conditions
