@@ -1,74 +1,102 @@
-# Laboratory Work 12 — Testing Evidence
+# Laboratory Work 12 - Automated Testing
 
 Student: Orynbay Aruzhan
 Group: IT1-2408IS
-Branch: lab12
+Individual Variant: 4 - ReviewService
+Git Branch: lab12
 
-## Maven Verification
+## Automated Testing
 
-Command: ./mvnw clean verify
+Tools:
+- JUnit 5
+- Mockito and AssertJ
+- Spring MockMvc
+- Spring Data JPA
+- Testcontainers with PostgreSQL
+- JaCoCo
 
-Result: BUILD SUCCESS
-Tests run: 21
-Failures: 0
-Errors: 0
-Skipped: 1
+Final command:
+./mvnw clean verify
 
-## JaCoCo Coverage
-
-Before additional test:
-- Overall line coverage: 43%
-- Overall branch coverage: 20%
-- Catalogue line coverage: 76%
-- Catalogue branch coverage: 37%
-
-After additional test:
-- Overall line coverage: 43%
-- Overall branch coverage: 22%
-- Catalogue line coverage: 76%
-- Catalogue branch coverage: 43%
-
-The additional test improved branch coverage in
-the catalogue package.
-
-## Docker Limitation
-
-Command: docker --version
-Observed result: zsh: command not found: docker
-
-Docker is unavailable in the current environment.
-The Testcontainers integration test was skipped.
-
-A successful Testcontainers test would verify
-application integration with a real PostgreSQL
-database and the Flyway migrations.
-
-## Evidence to Attach
-
-- Maven BUILD SUCCESS screenshot
-- JaCoCo coverage before and after
-- BookService.java JaCoCo highlighted source view
-- Container test limitation
-
-## Variant 4 — Final ReviewService Verification
-
-Final Maven result:
+Final results:
 - Tests run: 21
 - Failures: 0
 - Errors: 0
-- Skipped: 1
+- Skipped: 0
 - BUILD SUCCESS
 
-ReviewService coverage improvement:
-- Before additional tests: 84% instructions, 66% branches
-- After first extra test: 87% instructions, 66% branches
-- Final package instruction coverage: 92.4%
-- Final package branch coverage: 100.0%
+## Individual Variant 4
 
-JaCoCo source evidence:
-- Before: ReviewService.java line 19 yellow, line 20 red.
-- After: Both lines green.
-- Tests reject ratings 0 and 6.
+The ReviewService tests cover:
+- Successful review creation
+- Duplicate review rejection
+- Rating validation
+- Repository interactions
+- Additional service methods
 
-The Testcontainers test remains skipped because Docker
-is unavailable. It is not reported as passed.
+JPA tests verify review persistence
+and sorting by rating.
+
+## JaCoCo Coverage
+
+Before additional ReviewService tests:
+- Reviews instruction coverage: 84%
+- Reviews branch coverage: 66%
+
+After the first additional test:
+- Reviews instruction coverage: 87%
+- Reviews branch coverage: 66%
+
+The final rating validation tests covered
+the previously missed exception path.
+
+The conditional statement and exception
+in ReviewService.java, lines 19-20,
+changed from partial/missed coverage
+to fully covered.
+
+Final overall coverage:
+- Instructions: 46%
+- Branches: 28%
+
+## Docker and Testcontainers
+
+Container engine: Rancher Desktop (Moby)
+
+Docker verification:
+docker run --rm hello-world
+
+Result: Hello from Docker!
+
+PostgreSQL integration test:
+./mvnw -Dtest=BookApiIntegrationTest test
+
+Result:
+- Tests run: 1
+- Failures: 0
+- Errors: 0
+- Skipped: 0
+- BUILD SUCCESS
+
+The final full Maven build also passed
+with no skipped tests.
+
+## Evidence
+
+Screenshots recorded during the laboratory:
+- Maven results
+- JaCoCo coverage before and after
+- ReviewService source coverage
+- Docker hello-world
+- Testcontainers integration test
+- Final Maven BUILD SUCCESS
+- GitHub branch lab12
+
+## Conclusion
+
+Automated tests were implemented for the
+Spring Boot application, including the
+individual ReviewService variant.
+
+The final test suite completed successfully
+without failures, errors, or skipped tests.
