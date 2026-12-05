@@ -9,7 +9,7 @@ Branch: lab12
 Command: ./mvnw clean verify
 
 Result: BUILD SUCCESS
-Tests run: 12
+Tests run: 21
 Failures: 0
 Errors: 0
 Skipped: 1
@@ -49,3 +49,26 @@ database and the Flyway migrations.
 - JaCoCo coverage before and after
 - BookService.java JaCoCo highlighted source view
 - Container test limitation
+
+## Variant 4 — Final ReviewService Verification
+
+Final Maven result:
+- Tests run: 21
+- Failures: 0
+- Errors: 0
+- Skipped: 1
+- BUILD SUCCESS
+
+ReviewService coverage improvement:
+- Before additional tests: 84% instructions, 66% branches
+- After first extra test: 87% instructions, 66% branches
+- Final package instruction coverage: 92.4%
+- Final package branch coverage: 100.0%
+
+JaCoCo source evidence:
+- Before: ReviewService.java line 19 yellow, line 20 red.
+- After: Both lines green.
+- Tests reject ratings 0 and 6.
+
+The Testcontainers test remains skipped because Docker
+is unavailable. It is not reported as passed.
