@@ -6,50 +6,82 @@ Register position: 15
 Variant: `(15 mod 12) + 1 = 4`  
 Branch: `lab13`
 
-## Variant 4 settings
-- Cache: `AuthorService.byId` / Redis / DTO `AuthorDto` / 10-minute TTL
-- Async: audit log write / `async-` thread pool (core 4, max 8, queue 50)
-- Scheduler: popular-books refresh every 10 minutes / `sched-` thread
-- Load: delay 300 ms / platform pool 10 / concurrency 150
-- Predicted platform thread ceiling: 10 / 0.300 = **33.33 requests per second**
+## Environment and variants
 
-## Task 1: Redis cache evidence
-- First GET `/api/lab13/authors/1` logs SQL: [record your result]
-- Second identical GET does not log SQL: [record your result]
-- PUT update invalidates the entry; next GET logs SQL: [record your result]
-- `GET /actuator/caches` shows `authors`: [record your result]
-- `docker exec lab13-redis redis-cli KEYS 'authors*'`: [record your result]
+- Spring Boot 4.1.1 / Java 25 / PostgreSQL / Maven
+- Redis 7 via Rancher Desktop (Moby); `redis-cli ping` returned `PONG`
+- Cache: `AuthorService.byId` / Redis / serializable `AuthorDto` / TTL 10 minutes
+- Async task: audit log write / pool core 4, max 8, queue 50, prefix `async-`
+- Scheduled job: popular-books refresh / `fixedRate = 600000` ms / `sched-` thread
+- Load: 300 ms blocking delay / Tomcat platform pool 10 / concurrency 150
+- HTTP load generator: ApacheBench (`ab`) with `-k -l -r`
 
-## Task 2: Async / self invocation
-- Async endpoint curl `time_total`: [real seconds]
-- Self-invocation endpoint curl `time_total`: [real seconds]
-- Async log thread and caller thread: [record names]
+## Task 1 — Redis caching
 
-## Task 3: @Scheduled
-- Scheduler log at first run: [paste timestamp, thread name and count]
-- Fixed rate: 600000 ms (10 minutes)
+1. GET `/api/lab13/authors/1` returned Joshua Bloch. The first read was observed with SQL tracing.
+2. Repeating the same GET returned the cached author. The SQL log should be assessed with the request timestamps, because an update also causes a SELECT.
+3. PUT `/api/lab13/authors/1` changed the name to `Joshua Bloch Updated`; the subsequent GET returned the changed name.
+4. GET `/actuator/caches` exposed the `authors` cache.
+5. `redis-cli KEYS 'authors*'` returned `authors::1`.
+6. `AuthorService.update` and `delete` are annotated with `@CacheEvict`.
 
-## Task 4 & 5: load tests
-All runs: **2000 requests**, **150 concurrent**. Warm-up: **500 requests**, **50 concurrent**.
+## Task 2 — @Async
+
+| Execution mode | HTTP response time |
+|---|---:|
+| `audit/self?id=1` (self-invocation) | 2.071634 s |
+| `audit/async?id=2` (@Async via Spring proxy) | 0.025899 s |
+
+The asynchronous endpoint returned approximately 80 times sooner, but the audit operation itself still ran for about two seconds on a separate thread.
+
+## Task 3 — @Scheduled
+
+`PopularBooksJob.refresh()` runs with `@Scheduled(fixedRate=600000, initialDelay=2000)`. The runtime log displayed `[LAB13] popular books refreshed: [] on thread=sched-1`. The initial run is confirmed. A second log 10 minutes later was not captured.
+
+## Tasks 4 and 5 — Benchmarks
+
+All planned runs: **2000 total requests, concurrency 150**, with **500-request warm-up at concurrency 50**, 300 ms delay. The final MVC comparison used identical `-k -l -r` flags. The WebFlux /blocking run terminated early; missing values must not be guessed.
 
 | Configuration | Concurrency | req/s | p50 ms | p99 ms | Errors |
-|---|---:|---:|---:|---:|---:|
-| MVC, platform (Tomcat 10) | 150 | TBD | TBD | TBD | TBD |
-| MVC, virtual | 150 | TBD | TBD | TBD | TBD |
-| WebFlux, Mono.delay | 150 | TBD | TBD | TBD | TBD |
-| WebFlux, event-loop Thread.sleep | 150 | TBD | TBD | TBD | TBD |
-| WebFlux, boundedElastic fix | 150 | TBD | TBD | TBD | TBD |
+|---|---:|---:|---:|---:|---|
+| MVC, platform threads (Tomcat 10) | 150 | 32.59 | 4576 | 4886 | 0 |
+| MVC, virtual threads | 150 | 432.08 | 308 | 324 | 0 |
+| WebFlux, Mono.delay | 150 | 426.93 | 311 | 329 | 6 receive failures |
+| WebFlux, event-loop Thread.sleep | 150 | N/A (aborted at 745/2000) | N/A | N/A | 10 failures; test aborted |
+| WebFlux, boundedElastic | 150 | 234.95 | 606 | 1213 | 0 |
 
-## Five-sentence explanation (replace with your real observations)
-1. With ten platform threads and 300 ms of waiting, Little's law gives a theoretical throughput ceiling of approximately 33.33 requests per second.
-2. My measured MVC platform-thread throughput was [X] req/s, which was [below/above] this ideal because [measured reason].
-3. Virtual threads changed throughput to [X] req/s under the same 150 concurrent connections because waiting threads require fewer operating-system threads.
-4. Non-blocking WebFlux achieved [X] req/s, while blocking on the event loop reduced it to [X] req/s because a small number of event-loop threads were occupied by sleep.
-5. Offloading blocking work to boundedElastic produced [X] req/s, but remained limited by its thread pool, scheduling and other system overhead.
+### Calculated ceiling
 
-## Reproduction
-- Run main application: `./mvnw spring-boot:run -Dspring-boot.run.profiles=lab13,perf`
-- Run virtual-thread application: `./mvnw spring-boot:run -Dspring-boot.run.profiles=lab13,perf,vt`
-- Run WebFlux: `./mvnw -f reactive-demo/pom.xml spring-boot:run`
-- Raw benchmark output: `docs/lab13-results/*.txt`
-- No results are claimed until the commands have actually been executed.
+`10 platform threads / 0.300 seconds = 33.33 requests/second`
+
+Platform throughput 32.59 req/s was approximately 97.8% of the 33.33 req/s ideal ceiling. Virtual-thread throughput was approximately 13.26 times the platform result.
+
+### Five-sentence interpretation
+
+1. With 10 Tomcat platform threads and a 300 ms blocking delay, the theoretical ceiling is 10 / 0.300 = **33.33 requests per second**.
+2. The measured platform-thread throughput was **32.59 requests/s**, slightly below the ideal due to request dispatch and system overhead.
+3. Virtual threads reached **432.08 requests/s** at concurrency 150 because blocking waits no longer occupy an operating-system thread each.
+4. Non-blocking WebFlux achieved **426.93 requests/s** with **six receive failures**, whereas the event-loop blocking run **aborted after 745 requests and ten connection failures**, so no valid complete RPS value is available.
+5. Offloading blocking sleep to boundedElastic completed all requests at **234.95 requests/s** with no failures, but worker-pool limits and scheduling overhead prevented it from matching non-blocking Mono.delay.
+
+## Reproduction commands
+
+```bash
+./mvnw clean verify
+./mvnw spring-boot:run -Dspring-boot.run.profiles=lab13
+./mvnw spring-boot:run -Dspring-boot.run.profiles=lab13,perf
+./mvnw spring-boot:run -Dspring-boot.run.profiles=lab13,perf,vt
+./mvnw -f reactive-demo/pom.xml spring-boot:run
+ab -k -l -r -n 2000 -c 150 http://localhost:8080/api/slow
+ab -k -l -r -n 2000 -c 150 http://localhost:8081/slow
+ab -k -l -r -n 2000 -c 150 http://localhost:8081/blocking
+ab -k -l -r -n 2000 -c 150 http://localhost:8081/fixed
+```
+
+## Evidence and transparency
+
+- Original screenshots dated 5 December 2026 are embedded uncropped in the accompanying report.
+- Terminal output confirms `git push -u origin lab13` succeeded.
+- /blocking had no complete throughput measurement; the aborted result is recorded without invention.
+- /slow had six receive failures, which are included rather than hidden.
+- Public benchmark routes are enabled only under the local lab13 profile; do not deploy those permissions to production.
